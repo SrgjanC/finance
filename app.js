@@ -2495,7 +2495,7 @@ async function loadCredits() {
         html += `
             <div class="credit-card">
                 <div class="credit-title">${c.name}</div>
-                <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;align-items:start;">
+                <div class="credit-comparison-grid">
                     <div style="border:1px solid #ddd;border-radius:10px;padding:10px;min-width:0;">
                         <strong>Bank figures</strong>
                         <div class="credit-progress">
