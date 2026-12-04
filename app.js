@@ -852,54 +852,40 @@ if(category !== currentCategory){
         .innerHTML = html;
 }
 
+// Split a credit payment: up to the scheduled instalment reduces debt;
+// anything above it is held by the bank as a prepayment.
+function getCreditPaymentSplit(amount, monthlyPayment) {
+    const paid = Math.max(0, Number(amount) || 0);
+    const instalment = Math.max(0, Number(monthlyPayment) || 0);
+    const principalReduction = Math.min(paid, instalment);
+    const prepaymentAdded = Math.max(0, paid - instalment);
+    return { principalReduction, prepaymentAdded };
+}
+
 async function payRecurring(id) {
-
-    const amount =
-        Number(
-            document.getElementById(
-                `recurringAmount${id}`
-            ).value
-        );
-
-    if(amount <= 0){
+    const amount = Number(document.getElementById(`recurringAmount${id}`).value);
+    if(!Number.isFinite(amount) || amount <= 0){
         alert("Invalid amount");
         return;
     }
 
-    const { data: recurring, error } =
-        await supabaseClient
-            .from("recurring_expenses")
-            .select("*")
-            .eq("id", id)
-            .single();
-
-    const selectedAccountId =
-    Number(
-        document.getElementById(
-            `recurringAccount${id}`
-        ).value
-    );
-
-    
-    if(error){
+    const { data: recurring, error } = await supabaseClient
+        .from("recurring_expenses").select("*").eq("id", id).single();
+    if(error || !recurring){
         console.error(error);
+        alert("Could not load this recurring expense.");
         return;
     }
 
-    // Credit 1, Credit 2, ... are linked to credits by exact name.
-    const isCreditPayment =
-        /^Credit\s*\d+$/i.test((recurring.name || "").trim());
-
+    const selectedAccountId = Number(document.getElementById(`recurringAccount${id}`).value);
+    const creditMatch = (recurring.name || "").trim().match(/^Credit\s*\d+$/i);
     let linkedCredit = null;
+    let creditSplit = { principalReduction: 0, prepaymentAdded: 0 };
 
-    if(isCreditPayment){
-
-        const { data: credit, error: creditError } =
-            await supabaseClient
-                .from("credits")
-                .select("id,name,current_balance")
-                .eq("name", recurring.name.trim())
-                .maybeSingle();
+    if(creditMatch){
+        const { data: credit, error: creditError } = await supabaseClient
+            .from("credits").select("id,name,current_balance,monthly_payment,prepayment_balance")
+            .ilike("name", recurring.name.trim()).maybeSingle();
 
         if(creditError || !credit){
             console.error("Credit lookup failed:", creditError);
@@ -908,114 +894,84 @@ async function payRecurring(id) {
         }
 
         linkedCredit = credit;
+        creditSplit = getCreditPaymentSplit(amount, credit.monthly_payment);
 
-        if(amount > Number(credit.current_balance)){
-            alert("Payment cannot exceed the remaining credit balance.");
+        if(creditSplit.principalReduction > Number(credit.current_balance)){
+            alert("The regular part of this payment exceeds the remaining credit balance.");
             return;
         }
     }
 
-    const today =
-        new Date()
-            .toISOString()
-            .split("T")[0];
-
-    const { error: transactionError } =
-        await supabaseClient
-            .from("transactions")
-            .insert({
-
-                transaction_date:
-                    today,
-
-                amount:
-                    amount,
-
-                category_id:
-                    recurring.category_id,
-
-                subcategory_id:
-                    recurring.subcategory_id,
-
-                account_id:
-                    selectedAccountId,
-
-                note:
-                    `Recurring: ${recurring.name}`
-            });
+    const today = getLocalDateString();
+    const { error: transactionError } = await supabaseClient
+        .from("transactions")
+        .insert({
+            transaction_date: today,
+            amount,
+            category_id: recurring.category_id,
+            subcategory_id: recurring.subcategory_id,
+            account_id: selectedAccountId,
+            note: `Recurring: ${recurring.name}`
+        });
 
     if(transactionError){
         console.error(transactionError);
+        alert("Could not record the payment.");
         return;
     }
 
-    const { data: account } =
-        await supabaseClient
-            .from("accounts")
-            .select("balance")
-            .eq(
-                "id",
-                selectedAccountId
-            )
-            .single();
+    const { data: account, error: accountError } = await supabaseClient
+        .from("accounts").select("balance").eq("id", selectedAccountId).single();
 
-    await supabaseClient
+    if(accountError || !account){
+        console.error(accountError);
+        alert("Payment was recorded, but the account balance could not be loaded. Please check the account.");
+        return;
+    }
+
+    const { error: accountUpdateError } = await supabaseClient
         .from("accounts")
-        .update({
+        .update({ balance: Number(account.balance) - amount })
+        .eq("id", selectedAccountId);
 
-            balance:
-                Number(account.balance)
-                - amount
+    if(accountUpdateError){
+        console.error(accountUpdateError);
+        alert("Payment was recorded, but the account balance could not be updated. Please check the account.");
+        return;
+    }
 
-        })
-        .eq(
-            "id",
-            selectedAccountId
-        );
-// Reduce the outstanding balance for credit payments.
     if(linkedCredit){
+        const newCurrentBalance = Math.max(0, Number(linkedCredit.current_balance) - creditSplit.principalReduction);
+        const newPrepaymentBalance = Number(linkedCredit.prepayment_balance || 0) + creditSplit.prepaymentAdded;
 
-        const { error: creditUpdateError } =
-            await supabaseClient
-                .from("credits")
-                .update({
-                    current_balance:
-                        Math.max(0, Number(linkedCredit.current_balance) - amount)
-                })
-                .eq("id", linkedCredit.id);
+        const { error: creditUpdateError } = await supabaseClient
+            .from("credits")
+            .update({
+                current_balance: newCurrentBalance,
+                prepayment_balance: newPrepaymentBalance
+            })
+            .eq("id", linkedCredit.id);
 
         if(creditUpdateError){
             console.error("Credit balance update failed:", creditUpdateError);
-            alert("The payment was recorded, but the credit balance could not be updated. Please check Supabase.");
+            alert("The expense and account were updated, but the credit balances could not be updated. Please check Supabase.");
+            return;
         }
     }
 
-    await supabaseClient
-        .from("recurring_expenses")
-        .update({
-            amount: amount
-        })
-        .eq("id", id);
+    const { error: recurringUpdateError } = await supabaseClient
+        .from("recurring_expenses").update({ amount }).eq("id", id);
+    if(recurringUpdateError) console.error(recurringUpdateError);
 
-    loadDashboard();
-    loadExpenses();
-    loadSummary();
-    loadAccounts();
-    loadCredits();
-    loadNetWorth();
-    loadBudgetProgress();
-    loadWeeklyGroceries();
-    loadRecurringExpenses();
-    loadRecurringSummary();
+    await Promise.all([
+        loadDashboard(), loadExpenses(), loadSummary(), loadAccounts(),
+        loadCredits(), loadNetWorth(), loadBudgetProgress(),
+        loadWeeklyGroceries(), loadRecurringExpenses(), loadRecurringSummary(),
+        refreshAccountViews()
+    ]);
 
-    alert(
-        `${recurring.name} paid successfully`
-    );
-    await refreshAccountViews();
+    alert(`${recurring.name} paid successfully`);
 }
-
-
-
 
 async function loadNetWorth() {
 
@@ -1662,8 +1618,7 @@ async function editExpense(id) {
             return;
         }
         const { error: accountUpdateError } = await supabaseClient
-            .from("accounts")
-            .update({ balance: Number(account.balance) + delta })
+            .from("accounts").update({ balance: Number(account.balance) + delta })
             .eq("id", transaction.account_id);
         if(accountUpdateError){
             console.error(accountUpdateError);
@@ -1672,25 +1627,40 @@ async function editExpense(id) {
         }
     }
 
-    const creditMatch = (transaction.note || "").match(/^Recurring: (Credit\s*\d+)$/i);
-    if(creditMatch && delta !== 0){
+    const oldCreditMatch = (transaction.note || "").match(/^Recurring: (Credit\s*\d+)$/i);
+    const newCreditMatch = (newNote || "").match(/^Recurring: (Credit\s*\d+)$/i);
+    const creditNames = [...new Set([oldCreditMatch?.[1], newCreditMatch?.[1]].filter(Boolean).map(n => n.toLowerCase()))];
+
+    for(const creditName of creditNames){
         const { data: credit, error: creditError } = await supabaseClient
-            .from("credits").select("id,current_balance")
-            .eq("name", creditMatch[1]).maybeSingle();
+            .from("credits").select("id,name,current_balance,monthly_payment,prepayment_balance")
+            .ilike("name", creditName.replace(/\s+/g, "")).maybeSingle();
         if(creditError || !credit){
-            alert("The linked credit could not be found. Please check its balance manually.");
+            alert(`Could not find linked credit ${creditName}. Expense was not changed.`);
             return;
         }
-        const adjustedBalance = Number(credit.current_balance) + delta;
-        if(adjustedBalance < 0){
-            alert("This edited payment exceeds the remaining credit balance. Expense was not changed.");
+
+        const wasOldCredit = !!oldCreditMatch && oldCreditMatch[1].replace(/\s+/g, "").toLowerCase() === credit.name.replace(/\s+/g, "").toLowerCase();
+        const isNewCredit = !!newCreditMatch && newCreditMatch[1].replace(/\s+/g, "").toLowerCase() === credit.name.replace(/\s+/g, "").toLowerCase();
+
+        const oldSplit = wasOldCredit ? getCreditPaymentSplit(oldAmount, credit.monthly_payment) : { principalReduction: 0, prepaymentAdded: 0 };
+        const newSplit = isNewCredit ? getCreditPaymentSplit(newAmount, credit.monthly_payment) : { principalReduction: 0, prepaymentAdded: 0 };
+
+        const nextCurrent = Number(credit.current_balance) + oldSplit.principalReduction - newSplit.principalReduction;
+        const nextPrepayment = Number(credit.prepayment_balance || 0) - oldSplit.prepaymentAdded + newSplit.prepaymentAdded;
+
+        if(nextCurrent < 0 || nextPrepayment < 0){
+            alert("This edit would make a credit balance negative. No credit changes were saved.");
             return;
         }
+
         const { error: creditUpdateError } = await supabaseClient
-            .from("credits").update({ current_balance: adjustedBalance }).eq("id", credit.id);
+            .from("credits")
+            .update({ current_balance: nextCurrent, prepayment_balance: nextPrepayment })
+            .eq("id", credit.id);
         if(creditUpdateError){
             console.error(creditUpdateError);
-            alert("Could not update the credit balance.");
+            alert("Could not update the linked credit balances.");
             return;
         }
     }
@@ -1728,8 +1698,7 @@ async function deleteExpense(id) {
         if(accountError || !account){ console.error(accountError); return; }
 
         const { error: accountUpdateError } = await supabaseClient
-            .from("accounts")
-            .update({ balance: Number(account.balance) + Number(transaction.amount) })
+            .from("accounts").update({ balance: Number(account.balance) + Number(transaction.amount) })
             .eq("id", transaction.account_id);
         if(accountUpdateError){ console.error(accountUpdateError); return; }
     }
@@ -1737,14 +1706,21 @@ async function deleteExpense(id) {
     const creditMatch = (transaction.note || "").match(/^Recurring: (Credit\s*\d+)$/i);
     if(creditMatch){
         const { data: credit, error: creditError } = await supabaseClient
-            .from("credits").select("id,current_balance")
-            .eq("name", creditMatch[1]).maybeSingle();
+            .from("credits").select("id,name,current_balance,monthly_payment,prepayment_balance")
+            .ilike("name", creditMatch[1].replace(/\s+/g, "")).maybeSingle();
         if(creditError || !credit){
             alert("The linked credit could not be found. Please check its balance manually.");
         } else {
+            const split = getCreditPaymentSplit(Number(transaction.amount), credit.monthly_payment);
+            const nextCurrent = Number(credit.current_balance) + split.principalReduction;
+            const nextPrepayment = Number(credit.prepayment_balance || 0) - split.prepaymentAdded;
+            if(nextPrepayment < 0){
+                alert("This payment's prepayment has already been used or adjusted. Please reconcile the prepayment balance manually before deleting this expense.");
+                return;
+            }
             const { error: creditUpdateError } = await supabaseClient
                 .from("credits")
-                .update({ current_balance: Number(credit.current_balance) + Number(transaction.amount) })
+                .update({ current_balance: nextCurrent, prepayment_balance: nextPrepayment })
                 .eq("id", credit.id);
             if(creditUpdateError){ console.error(creditUpdateError); return; }
         }
@@ -2448,14 +2424,8 @@ document
 }
 
 async function loadCredits() {
-
-    const { data, error } =
-        await supabaseClient
-            .from("credits")
-            .select("*")
-            .order("monthly_payment", {
-                ascending: false
-            });
+    const { data, error } = await supabaseClient
+        .from("credits").select("*").order("monthly_payment", { ascending: false });
 
     if(error){
         console.error(error);
@@ -2463,100 +2433,90 @@ async function loadCredits() {
     }
 
     let totalDebt = 0;
+    let totalPrepayment = 0;
     let totalMonthly = 0;
-
     let html = "";
 
     data.forEach(c => {
+        const original = Number(c.original_amount) || 0;
+        const current = Number(c.current_balance) || 0;
+        const monthly = Number(c.monthly_payment) || 0;
+        const prepayment = Number(c.prepayment_balance) || 0;
+        const adjustedRemaining = Math.max(0, current - prepayment);
+        const paidPercent = original > 0
+            ? Math.min(100, Math.max(0, ((original - current) / original) * 100))
+            : 0;
+        const adjustedPaidPercent = original > 0
+            ? Math.min(100, Math.max(0, ((original - adjustedRemaining) / original) * 100))
+            : 0;
+        const coveredInstalments = monthly > 0 ? Math.floor(prepayment / monthly) : 0;
+        const partialPrepayment = monthly > 0 ? prepayment % monthly : prepayment;
+        const adjustedEnd = prepayment >= current && current > 0
+            ? "Eligible for closure"
+            : (c.end_date || "—");
 
-        totalDebt +=
-            Number(c.current_balance);
-
-        totalMonthly +=
-            Number(c.monthly_payment);
-
-        const paidPercent =
-            (
-                (c.original_amount - c.current_balance)
-                /
-                c.original_amount
-            ) * 100;
+        totalDebt += current;
+        totalPrepayment += prepayment;
+        totalMonthly += monthly;
 
         html += `
             <div class="credit-card">
-
-                <div class="credit-title">
-                    ${c.name}
-                </div>
-
-                <div class="credit-progress">
-                    <div
-                        class="credit-fill"
-                        style="width:${paidPercent}%">
+                <div class="credit-title">${c.name}</div>
+                <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;align-items:start;">
+                    <div style="border:1px solid #ddd;border-radius:10px;padding:10px;min-width:0;">
+                        <strong>Bank figures</strong>
+                        <div class="credit-progress">
+                            <div class="credit-fill" style="width:${paidPercent}%"></div>
+                        </div>
+                        <strong>${paidPercent.toFixed(1).replace(".", ",")}% Paid</strong>
+                        <br>
+                        <small style="color:#666;">${formatMKD(original)} → ${formatMKD(current)}</small>
+                        <br>
+                        Remaining: ${formatMKD(current)} MKD
+                        <br>
+                        Monthly: ${formatMKD(monthly)} MKD
+                        <br>
+                        End: ${c.end_date || "—"}
+                    </div>
+                    <div style="border:1px solid #ddd;border-radius:10px;padding:10px;min-width:0;">
+                        <strong>After prepayments</strong>
+                        <div class="credit-progress">
+                            <div class="credit-fill" style="width:${adjustedPaidPercent}%"></div>
+                        </div>
+                        <strong>${adjustedPaidPercent.toFixed(1).replace(".", ",")}% Paid</strong>
+                        <br>
+                        <small style="color:#666;">${formatMKD(original)} → ${formatMKD(adjustedRemaining)}</small>
+                        <br>
+                        Remaining: ${formatMKD(adjustedRemaining)} MKD
+                        <br>
+                        Prepayment: <span style="color:#16803c;font-weight:600;">${formatMKD(prepayment)} MKD</span>
+                        <br>
+                        Monthly: ${formatMKD(monthly)} MKD
+                        <br>
+                        End: ${adjustedEnd}
+                        <br>
+                        <small style="color:#666;">${coveredInstalments} full instalment(s) covered${partialPrepayment > 0 ? ` + ${formatMKD(partialPrepayment)}` : ""}</small>
                     </div>
                 </div>
-
-                <strong>
-                    ${paidPercent.toFixed(1).replace(".", ",")}%
-                    Paid
-                </strong>
-<br>
-
-<small style="color:#666;">
-    ${formatMKD(c.original_amount)}
-    → 
-    ${formatMKD(c.current_balance)}
-</small>
-                <br>
-
-                Remaining:
-                ${formatMKD(c.current_balance)}
-                MKD
-
-                <br>
-
-                Monthly:
-                ${formatMKD(c.monthly_payment)}
-                MKD
-
-                <br>
-
-                End:
-                ${c.end_date}
-
             </div>
         `;
     });
 
-    html =
-        `
+    const overview = `
         <div class="credit-card">
-
             <h3>Overview</h3>
-
-            Total Debt:
-            <strong>
-                ${formatMKD(totalDebt)}
-                MKD
-            </strong>
-
+            Total Debt: <strong>${formatMKD(totalDebt)} MKD</strong>
             <br>
-
-            Monthly Payments:
-            <strong>
-                ${formatMKD(totalMonthly)}
-                MKD
-            </strong>
-
+            Total Prepayments: <strong style="color:#16803c;">${formatMKD(totalPrepayment)} MKD</strong>
+            <br>
+            Debt after prepayments: <strong>${formatMKD(Math.max(0, totalDebt - totalPrepayment))} MKD</strong>
+            <br>
+            Monthly Payments: <strong>${formatMKD(totalMonthly)} MKD</strong>
         </div>
-        `
-        + html;
+    `;
 
-    document
-        .getElementById("creditTracker")
-        .innerHTML = html;
+    document.getElementById("creditTracker").innerHTML = overview + html;
 }
-
 
 // ---------------------------------------------------------
 // MONTHLY ACCOUNT RECONCILIATION
