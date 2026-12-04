@@ -341,3 +341,19 @@ button {
         grid-template-columns: 1fr;
     }
 }
+
+
+/* Combined credit progress: bank-paid portion plus prepayment portion. */
+.credit-progress-stacked {
+    display: flex;
+}
+
+.credit-progress-stacked .credit-fill,
+.credit-progress-stacked .credit-prepayment-fill {
+    height: 100%;
+    flex: 0 0 auto;
+}
+
+.credit-progress-stacked .credit-prepayment-fill {
+    background: #9ccc65;
+}
