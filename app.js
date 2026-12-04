@@ -888,7 +888,7 @@ async function payRecurring(id) {
 
     // Credit 1, Credit 2, ... are linked to credits by exact name.
     const isCreditPayment =
-        /^Credit\\s*\\d+$/i.test((recurring.name || "").trim());
+        /^Credit\s*\d+$/i.test((recurring.name || "").trim());
 
     let linkedCredit = null;
 
@@ -1672,7 +1672,7 @@ async function editExpense(id) {
         }
     }
 
-    const creditMatch = (transaction.note || "").match(/^Recurring: (Credit\\s*\\d+)$/i);
+    const creditMatch = (transaction.note || "").match(/^Recurring: (Credit\s*\d+)$/i);
     if(creditMatch && delta !== 0){
         const { data: credit, error: creditError } = await supabaseClient
             .from("credits").select("id,current_balance")
@@ -1734,7 +1734,7 @@ async function deleteExpense(id) {
         if(accountUpdateError){ console.error(accountUpdateError); return; }
     }
 
-    const creditMatch = (transaction.note || "").match(/^Recurring: (Credit\\s*\\d+)$/i);
+    const creditMatch = (transaction.note || "").match(/^Recurring: (Credit\s*\d+)$/i);
     if(creditMatch){
         const { data: credit, error: creditError } = await supabaseClient
             .from("credits").select("id,current_balance")
