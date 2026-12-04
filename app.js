@@ -2617,7 +2617,7 @@ async function loadAccountReconciliation() {
                     <input type="number" step="0.01" min="0"
                         id="reconcileActual${account.id}"
                         placeholder="Enter actual balance"
-                        style="width:145px;max-width:100%">
+                        class="reconciliation-actual-input">
                 </td>
                 <td>
                     ${checked
@@ -2625,7 +2625,7 @@ async function loadAccountReconciliation() {
                         : '<span style="color:#b7791f">Pending</span>'}
                 </td>
                 <td>
-                    <button type="button" onclick="saveAccountReconciliation(${account.id})">
+                    <button type="button" class="reconciliation-action-button" onclick="saveAccountReconciliation(${account.id})">
                         ${checked ? "Reconcile again" : "Confirm"}
                     </button>
                 </td>
@@ -2676,7 +2676,7 @@ async function loadAccountReconciliation() {
             <br><small>You can reconcile again or undo the latest reconciliation at any time.</small>
         </div>
         <div style="overflow-x:auto">
-            <table>
+            <table class="reconciliation-account-table">
                 <thead>
                     <tr><th>Account</th><th>App balance</th><th>Actual balance</th><th>Status</th><th>Action</th></tr>
                 </thead>
@@ -2685,7 +2685,7 @@ async function loadAccountReconciliation() {
         </div>
         <h3 style="margin-top:22px">Reconciliation History</h3>
         ${historyRows
-            ? `<div style="overflow-x:auto"><table>
+            ? `<div class="reconciliation-history-wrap"><table class="reconciliation-history-table">
                 <thead><tr><th>Date</th><th>Account</th><th>Before</th><th>Actual</th><th>Difference</th><th>Action</th></tr></thead>
                 <tbody>${historyRows}</tbody>
             </table></div>`
