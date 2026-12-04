@@ -494,7 +494,7 @@ console.log("activePercent:", activePercent);
         </tr>
     `;
 
-    html += "</table>";
+    html += "</table></div>";
 
     document
         .getElementById("bonusPlanner")
@@ -705,7 +705,8 @@ const firstDay =
     
     
     let html = `
-        <table>
+        <div class="recurring-expenses-table-wrap">
+        <table class="recurring-expenses-table">
             <tr>
                 <th>Name</th>
                 <th>Due</th>
@@ -796,13 +797,14 @@ if(category !== currentCategory){
         type="number"
         id="recurringAmount${r.id}"
         value="${r.amount}"
-        style="width:90px">
+        class="recurring-amount-input">
 </td>
 
 <td>
 
     <select
-        id="recurringAccount${r.id}">
+        id="recurringAccount${r.id}"
+        class="recurring-account-select">
 
         ${
             accounts
