@@ -357,3 +357,100 @@ button {
 .credit-progress-stacked .credit-prepayment-fill {
     background: #9ccc65;
 }
+
+
+/* Keep dashboard cards and the reconciliation table within their grid columns. */
+.dashboard-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.dashboard-grid > .dashboard-card {
+    min-width: 0;
+    box-sizing: border-box;
+}
+
+#accountReconciliation {
+    min-width: 0;
+    width: 100%;
+}
+
+.reconciliation-account-table {
+    width: 100%;
+    table-layout: fixed;
+    font-size: 13px;
+}
+
+.reconciliation-account-table th,
+.reconciliation-account-table td {
+    padding: 5px 4px;
+    overflow-wrap: anywhere;
+    vertical-align: middle;
+}
+
+.reconciliation-account-table th:nth-child(1) { width: 19%; }
+.reconciliation-account-table th:nth-child(2) { width: 18%; }
+.reconciliation-account-table th:nth-child(3) { width: 25%; }
+.reconciliation-account-table th:nth-child(4) { width: 14%; }
+.reconciliation-account-table th:nth-child(5) { width: 24%; }
+
+.reconciliation-actual-input {
+    display: block;
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    box-sizing: border-box;
+    margin: 0;
+    padding: 8px 5px;
+    font-size: 12px;
+}
+
+.reconciliation-action-button {
+    display: block;
+    width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+    margin: 0;
+    padding: 7px 4px;
+    font-size: 12px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
+.reconciliation-history-wrap {
+    width: 100%;
+    overflow-x: auto;
+}
+
+.reconciliation-history-table {
+    width: 100%;
+    table-layout: auto;
+    font-size: 12px;
+}
+
+.reconciliation-history-table th,
+.reconciliation-history-table td {
+    padding: 5px 4px;
+    white-space: nowrap;
+}
+
+@media (max-width: 768px) {
+    .dashboard-grid {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+@media (min-width: 769px) and (max-width: 1100px) {
+    .reconciliation-account-table {
+        font-size: 12px;
+    }
+
+    .reconciliation-account-table th,
+    .reconciliation-account-table td {
+        padding: 4px 3px;
+    }
+
+    .reconciliation-actual-input,
+    .reconciliation-action-button {
+        font-size: 11px;
+    }
+}
