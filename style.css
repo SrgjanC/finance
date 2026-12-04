@@ -322,3 +322,22 @@ button {
     cursor:default;
 
 }
+
+
+/* Credit tracker: show bank figures and prepayment projection side by side. */
+.credit-comparison-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    align-items: start;
+}
+
+.credit-comparison-grid > div {
+    min-width: 0;
+}
+
+@media (max-width: 420px) {
+    .credit-comparison-grid {
+        grid-template-columns: 1fr;
+    }
+}
