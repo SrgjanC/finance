@@ -911,7 +911,9 @@ async function payRecurring(id) {
             category_id: recurring.category_id,
             subcategory_id: recurring.subcategory_id,
             account_id: selectedAccountId,
-            note: `Recurring: ${recurring.name}`
+            note: `Recurring: ${recurring.name}`,
+            credit_principal_amount: linkedCredit ? creditSplit.principalReduction : null,
+            credit_prepayment_amount: linkedCredit ? creditSplit.prepaymentAdded : null
         });
 
     if(transactionError){
@@ -1643,7 +1645,22 @@ async function editExpense(id) {
         const wasOldCredit = !!oldCreditMatch && oldCreditMatch[1].replace(/\s+/g, "").toLowerCase() === credit.name.replace(/\s+/g, "").toLowerCase();
         const isNewCredit = !!newCreditMatch && newCreditMatch[1].replace(/\s+/g, "").toLowerCase() === credit.name.replace(/\s+/g, "").toLowerCase();
 
-        const oldSplit = wasOldCredit ? getCreditPaymentSplit(oldAmount, credit.monthly_payment) : { principalReduction: 0, prepaymentAdded: 0 };
+        // Use the allocation saved with the original transaction. For older
+        // transactions without allocation fields, only spaced names were
+        // recognized by the previous app version.
+        const legacyOldSplit = wasOldCredit && /Credit\s+\d+/i.test(oldCreditMatch[1])
+            ? getCreditPaymentSplit(oldAmount, credit.monthly_payment)
+            : { principalReduction: 0, prepaymentAdded: 0 };
+        const oldSplit = wasOldCredit
+            ? (
+                transaction.credit_principal_amount !== null && transaction.credit_principal_amount !== undefined
+                    ? {
+                        principalReduction: Number(transaction.credit_principal_amount) || 0,
+                        prepaymentAdded: Number(transaction.credit_prepayment_amount) || 0
+                    }
+                    : legacyOldSplit
+              )
+            : { principalReduction: 0, prepaymentAdded: 0 };
         const newSplit = isNewCredit ? getCreditPaymentSplit(newAmount, credit.monthly_payment) : { principalReduction: 0, prepaymentAdded: 0 };
 
         const nextCurrent = Number(credit.current_balance) + oldSplit.principalReduction - newSplit.principalReduction;
@@ -1667,7 +1684,13 @@ async function editExpense(id) {
 
     const { error: updateError } = await supabaseClient
         .from("transactions")
-        .update({ transaction_date: newDate, amount: newAmount, note: newNote })
+        .update({
+            transaction_date: newDate,
+            amount: newAmount,
+            note: newNote,
+            credit_principal_amount: newCreditMatch ? getCreditPaymentSplit(newAmount, (await supabaseClient.from("credits").select("monthly_payment").ilike("name", newCreditMatch[1].replace(/\s+/g, "")).single()).data?.monthly_payment || 0).principalReduction : null,
+            credit_prepayment_amount: newCreditMatch ? getCreditPaymentSplit(newAmount, (await supabaseClient.from("credits").select("monthly_payment").ilike("name", newCreditMatch[1].replace(/\s+/g, "")).single()).data?.monthly_payment || 0).prepaymentAdded : null
+        })
         .eq("id", id);
     if(updateError){
         console.error(updateError);
@@ -1686,7 +1709,7 @@ async function deleteExpense(id) {
     if(!confirm("Delete this expense?")) return;
 
     const { data: transaction, error: transactionError } = await supabaseClient
-        .from("transactions").select("amount,account_id,note").eq("id", id).single();
+        .from("transactions").select("amount,account_id,note,credit_principal_amount,credit_prepayment_amount").eq("id", id).single();
     if(transactionError || !transaction){
         console.error(transactionError);
         return;
@@ -1711,7 +1734,15 @@ async function deleteExpense(id) {
         if(creditError || !credit){
             alert("The linked credit could not be found. Please check its balance manually.");
         } else {
-            const split = getCreditPaymentSplit(Number(transaction.amount), credit.monthly_payment);
+            const legacySplit = /Credit\s+\d+/i.test(creditMatch[1])
+                ? getCreditPaymentSplit(Number(transaction.amount), credit.monthly_payment)
+                : { principalReduction: 0, prepaymentAdded: 0 };
+            const split = transaction.credit_principal_amount !== null && transaction.credit_principal_amount !== undefined
+                ? {
+                    principalReduction: Number(transaction.credit_principal_amount) || 0,
+                    prepaymentAdded: Number(transaction.credit_prepayment_amount) || 0
+                  }
+                : legacySplit;
             const nextCurrent = Number(credit.current_balance) + split.principalReduction;
             const nextPrepayment = Number(credit.prepayment_balance || 0) - split.prepaymentAdded;
             if(nextPrepayment < 0){
