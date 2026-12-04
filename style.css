@@ -497,3 +497,69 @@ button {
     white-space: normal;
     overflow-wrap: normal;
 }
+
+
+/* Compact recurring-expense table to keep it inside its dashboard card. */
+.recurring-expenses-table-wrap {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+}
+
+.recurring-expenses-table {
+    width: 100%;
+    max-width: 100%;
+    table-layout: fixed;
+    border-collapse: collapse;
+    font-size: 13px;
+}
+
+.recurring-expenses-table th,
+.recurring-expenses-table td {
+    padding: 5px 4px;
+    box-sizing: border-box;
+    overflow-wrap: anywhere;
+    vertical-align: middle;
+}
+
+.recurring-expenses-table th:nth-child(1) { width: 23%; }
+.recurring-expenses-table th:nth-child(2) { width: 8%; }
+.recurring-expenses-table th:nth-child(3) { width: 18%; }
+.recurring-expenses-table th:nth-child(4) { width: 31%; }
+.recurring-expenses-table th:nth-child(5) { width: 20%; }
+
+.recurring-amount-input,
+.recurring-account-select {
+    display: block;
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    box-sizing: border-box;
+    padding: 7px 4px;
+    font-size: 12px;
+}
+
+.recurring-expenses-table .pay-btn {
+    min-width: 0;
+    max-width: 100%;
+    padding: 7px 8px;
+    font-size: 12px;
+    white-space: normal;
+}
+
+@media (min-width: 769px) and (max-width: 1100px) {
+    .recurring-expenses-table {
+        font-size: 12px;
+    }
+
+    .recurring-expenses-table th,
+    .recurring-expenses-table td {
+        padding: 4px 3px;
+    }
+
+    .recurring-amount-input,
+    .recurring-account-select {
+        font-size: 11px;
+        padding: 6px 3px;
+    }
+}
