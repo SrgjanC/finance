@@ -2492,15 +2492,18 @@ async function loadCredits() {
         totalPrepayment += prepayment;
         totalMonthly += monthly;
 
+        const prepaymentSegment = Math.max(0, adjustedPaidPercent - paidPercent);
+
         html += `
             <div class="credit-card">
                 <div class="credit-title">${c.name}</div>
+                <div class="credit-progress credit-progress-stacked" aria-label="Bank paid progress plus prepayments">
+                    <div class="credit-fill" style="width:${paidPercent}%"></div>
+                    <div class="credit-prepayment-fill" style="width:${prepaymentSegment}%"></div>
+                </div>
                 <div class="credit-comparison-grid">
                     <div style="border:1px solid #ddd;border-radius:10px;padding:10px;min-width:0;">
                         <strong>Bank figures</strong>
-                        <div class="credit-progress">
-                            <div class="credit-fill" style="width:${paidPercent}%"></div>
-                        </div>
                         <strong>${paidPercent.toFixed(1).replace(".", ",")}% Paid</strong>
                         <br>
                         <small style="color:#666;">${formatMKD(original)} → ${formatMKD(current)}</small>
@@ -2513,16 +2516,13 @@ async function loadCredits() {
                     </div>
                     <div style="border:1px solid #ddd;border-radius:10px;padding:10px;min-width:0;">
                         <strong>After prepayments</strong>
-                        <div class="credit-progress">
-                            <div class="credit-fill" style="width:${adjustedPaidPercent}%"></div>
-                        </div>
                         <strong>${adjustedPaidPercent.toFixed(1).replace(".", ",")}% Paid</strong>
                         <br>
                         <small style="color:#666;">${formatMKD(original)} → ${formatMKD(adjustedRemaining)}</small>
                         <br>
                         Remaining: ${formatMKD(adjustedRemaining)} MKD
                         <br>
-                        Prepayment: <span style="color:#16803c;font-weight:600;">${formatMKD(prepayment)} MKD</span>
+                        Prepayment: ${formatMKD(prepayment)} MKD
                         <br>
                         Monthly: ${formatMKD(monthly)} MKD
                         <br>
