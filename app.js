@@ -1632,6 +1632,7 @@ async function editExpense(id) {
     const oldCreditMatch = (transaction.note || "").match(/^Recurring: (Credit\s*\d+)$/i);
     const newCreditMatch = (newNote || "").match(/^Recurring: (Credit\s*\d+)$/i);
     const creditNames = [...new Set([oldCreditMatch?.[1], newCreditMatch?.[1]].filter(Boolean).map(n => n.toLowerCase()))];
+    let newCreditAllocation = null;
 
     for(const creditName of creditNames){
         const { data: credit, error: creditError } = await supabaseClient
@@ -1662,6 +1663,7 @@ async function editExpense(id) {
               )
             : { principalReduction: 0, prepaymentAdded: 0 };
         const newSplit = isNewCredit ? getCreditPaymentSplit(newAmount, credit.monthly_payment) : { principalReduction: 0, prepaymentAdded: 0 };
+        if(isNewCredit) newCreditAllocation = newSplit;
 
         const nextCurrent = Number(credit.current_balance) + oldSplit.principalReduction - newSplit.principalReduction;
         const nextPrepayment = Number(credit.prepayment_balance || 0) - oldSplit.prepaymentAdded + newSplit.prepaymentAdded;
@@ -1688,8 +1690,8 @@ async function editExpense(id) {
             transaction_date: newDate,
             amount: newAmount,
             note: newNote,
-            credit_principal_amount: newCreditMatch ? getCreditPaymentSplit(newAmount, (await supabaseClient.from("credits").select("monthly_payment").ilike("name", newCreditMatch[1].replace(/\s+/g, "")).single()).data?.monthly_payment || 0).principalReduction : null,
-            credit_prepayment_amount: newCreditMatch ? getCreditPaymentSplit(newAmount, (await supabaseClient.from("credits").select("monthly_payment").ilike("name", newCreditMatch[1].replace(/\s+/g, "")).single()).data?.monthly_payment || 0).prepaymentAdded : null
+            credit_principal_amount: newCreditAllocation ? newCreditAllocation.principalReduction : null,
+            credit_prepayment_amount: newCreditAllocation ? newCreditAllocation.prepaymentAdded : null
         })
         .eq("id", id);
     if(updateError){
