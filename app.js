@@ -2675,7 +2675,7 @@ async function loadAccountReconciliation() {
                 : `<strong style="color:green">All accounts reconciled for this month.</strong>`}
             <br><small>You can reconcile again or undo the latest reconciliation at any time.</small>
         </div>
-        <div style="overflow-x:auto">
+        <div class="reconciliation-account-wrap">
             <table class="reconciliation-account-table">
                 <thead>
                     <tr><th>Account</th><th>App balance</th><th>Actual balance</th><th>Status</th><th>Action</th></tr>
